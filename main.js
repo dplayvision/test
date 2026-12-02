@@ -1571,6 +1571,50 @@ function fromWelderDateTimeLocal(value) {
   const timestamp = new Date(value).getTime();
   return Number.isFinite(timestamp) ? timestamp : null;
 }
+function readWelderSchedule() {
+  const start = $("welderWorkStart")?.value || "08:00";
+  const end = $("welderWorkEnd")?.value || "16:00";
+  const toMinutes = value => {
+    const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  };
+  const startMinutes = toMinutes(start), endMinutes = toMinutes(end);
+  if (startMinutes === null || endMinutes === null || endMinutes <= startMinutes) {
+    throw new Error("Vérifie ton horaire : l’heure de fin doit être après l’heure de début.");
+  }
+  return { start, end, startMinutes, endMinutes };
+}
+function welderScheduleTimestamp(dateKey, minutes) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(year, month - 1, day, Math.floor(minutes / 60), minutes % 60, 0, 0).getTime();
+}
+function buildWelderTimeRows(sessions, fromMs, toMs, schedule) {
+  const byDay = new Map();
+  for (const session of sessions) {
+    const day = localDateKey(session.startedAt);
+    const start = Math.max(Number(session.startedAt), welderScheduleTimestamp(day, schedule.startMinutes));
+    const end = Math.min(Number(session.endedAt || Date.now()), welderScheduleTimestamp(day, schedule.endMinutes));
+    if (end <= start) continue;
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day).push({ start, end });
+  }
+  const rows = [];
+  for (const [day, periods] of [...byDay.entries()].sort((a,b) => a[0].localeCompare(b[0]))) {
+    const dayStart = welderScheduleTimestamp(day, schedule.startMinutes);
+    const dayEnd = welderScheduleTimestamp(day, schedule.endMinutes);
+    const clipped = periods.sort((a,b) => a.start - b.start);
+    let cursor = dayStart;
+    for (const period of clipped) {
+      const start = Math.max(cursor, period.start);
+      const end = Math.max(start, period.end);
+      if (start > cursor) rows.push({ day, start: cursor, end: start, type: "off" });
+      if (end > start) rows.push({ day, start, end, type: "on" });
+      cursor = Math.max(cursor, end);
+    }
+    if (cursor < dayEnd) rows.push({ day, start: cursor, end: dayEnd, type: "off" });
+  }
+  return rows.filter(row => row.end >= fromMs && row.start <= toMs);
+}
 async function refreshWelderView() {
   const target = $("welderSummary");
   if (!target || !db) return;
@@ -1599,32 +1643,35 @@ async function refreshWelderView() {
     return session.startedAt >= fromMs && session.startedAt <= toMs && (!search || text.includes(search));
   });
 
-  // Le tableau « Pas à la soudeuse » est calculé à partir des passages
-  // de la période sélectionnée, sans modifier le tableau détaillé des actions.
-  const dateFiltered = sessions.filter(session =>
-    session.startedAt >= fromMs && session.startedAt <= toMs
-  );
-  const chronological = [...dateFiltered].sort((a, b) => a.startedAt - b.startedAt);
-  const absenceRows = [];
-  for (let i = 0; i < chronological.length - 1; i++) {
-    const previous = chronological[i];
-    const next = chronological[i + 1];
-    if (!previous.endedAt) continue;
-    // Ne retenir que les pauses entre deux passages du même jour.
-    if (localDateKey(previous.endedAt) !== localDateKey(next.startedAt)) continue;
-    if (next.startedAt <= previous.endedAt) continue;
-    absenceRows.push(`<tr>
-      <td>${escapeWelderText(formatWelderDate(previous.endedAt))}</td>
-      <td>${formatWelderTime(previous.endedAt)}</td>
-      <td>${formatWelderTime(next.startedAt)}</td>
-    </tr>`);
+  // Répartition de la journée selon l'horaire hebdomadaire :
+  // rouge = hors soudage ; vert = temps réellement passé à la soudeuse.
+  let schedule;
+  let timeRows = [];
+  let timeTable = "";
+  try {
+    schedule = readWelderSchedule();
+    timeRows = buildWelderTimeRows(dateFiltered, fromMs, toMs, schedule);
+    const tableRows = timeRows.map(row => {
+      const isOn = row.type === "on";
+      const minutes = Math.max(0, Math.floor((row.end - row.start) / 60000));
+      return `<tr class="${isOn ? "welder-on" : "welder-off"}">
+        <td>${escapeWelderText(new Date(row.day + "T12:00:00").toLocaleDateString("fr-BE"))}</td>
+        <td>${formatWelderTime(row.start)}</td>
+        <td>${formatWelderTime(row.end)}</td>
+        <td class="welder-kind">${isOn ? "Soudage" : "Hors soudage"}</td>
+        <td><strong>${durationLabel(minutes * 60000)}</strong></td>
+      </tr>`;
+    }).join("");
+    timeTable = `
+      <h3 style="margin:16px 0 6px">Répartition du temps</h3>
+      <p class="hint" style="margin:0 0 6px">Horaire : ${schedule.start}–${schedule.end} • 🔴 Hors soudage • 🟢 Soudage</p>
+      <div style="overflow-x:auto"><table class="welder-time-table">
+        <thead><tr><th>Date</th><th>De</th><th>À</th><th>Type</th><th>Durée</th></tr></thead>
+        <tbody>${tableRows || '<tr><td colspan="5" style="padding:8px">Aucune période à afficher.</td></tr>'}</tbody>
+      </table></div>`;
+  } catch (error) {
+    timeTable = `<div class="field" style="color:#b91c1c">${escapeWelderText(error.message)}</div>`;
   }
-  const absenceTable = `
-    <h3 style="margin:16px 0 8px">Pas à la soudeuse</h3>
-    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
-      <thead><tr style="background:#e8efff"><th style="padding:9px;text-align:left">Date</th><th style="padding:9px;text-align:left">Départ de la soudeuse</th><th style="padding:9px;text-align:left">Retour à la soudeuse</th></tr></thead>
-      <tbody>${absenceRows.length ? absenceRows.join("") : '<tr><td colspan="3" style="padding:9px">Aucune période à afficher pour cette date.</td></tr>'}</tbody>
-    </table></div>`;
   const filteredLeaveDays = leaveDays.filter(item => item.date >= (from || "0000-00-00") && item.date <= (to || "9999-12-31"));
   const leaveTable = `
     <h3 style="margin:16px 0 8px">Jours en congé</h3>
@@ -1634,7 +1681,7 @@ async function refreshWelderView() {
     </table></div>`;
 
   if (!filtered.length) {
-    target.innerHTML = '<div class="empty">Aucun passage trouvé pour cette période.</div>' + absenceTable + leaveTable;
+    target.innerHTML = '<div class="empty">Aucun passage trouvé pour cette période.</div>' + timeTable + leaveTable;
     target.querySelectorAll('.welder-leave-delete').forEach(button => button.addEventListener('click', async () => { if (confirm('Supprimer ce jour de congé ?')) { await deleteWelderLeaveDay(Number(button.dataset.id)); await refreshWelderView(); } }));
     return;
   }
@@ -1673,7 +1720,7 @@ async function refreshWelderView() {
       <thead><tr style="background:#e8efff"><th style="padding:9px;text-align:left">Date</th><th style="padding:9px;text-align:left">Arrivée</th><th style="padding:9px;text-align:left">Départ</th><th style="padding:9px;text-align:left">Durée</th><th style="padding:9px;text-align:left">Actions</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
-    ${absenceTable}
+    ${timeTable}
     ${leaveTable}
     <h3 style="margin:16px 0 8px">Synthèse par jour</h3>
     <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
@@ -1985,6 +2032,26 @@ if ($("welderLeaveBtn")) $("welderLeaveBtn").addEventListener("click", async () 
     status("welderStatus", "Impossible d’enregistrer le départ : " + error.message, true);
   }
 });
+// Horaire hebdomadaire conservé sur cet appareil.
+try {
+  const savedSchedule = JSON.parse(localStorage.getItem("scanChassisWelderSchedule") || "null");
+  if (savedSchedule) {
+    if ($("welderWorkStart") && savedSchedule.start) $("welderWorkStart").value = savedSchedule.start;
+    if ($("welderWorkEnd") && savedSchedule.end) $("welderWorkEnd").value = savedSchedule.end;
+  }
+} catch {}
+["welderWorkStart", "welderWorkEnd"].forEach(id => {
+  if ($(id)) $(id).addEventListener("change", () => {
+    try {
+      const schedule = readWelderSchedule();
+      localStorage.setItem("scanChassisWelderSchedule", JSON.stringify({ start: schedule.start, end: schedule.end }));
+      refreshWelderView();
+      status("welderStatus", "Horaire hebdomadaire enregistré sur cet appareil.");
+    } catch (error) {
+      status("welderStatus", error.message, true);
+    }
+  });
+});
 if ($("welderFilterBtn")) $("welderFilterBtn").addEventListener("click", refreshWelderView);
 if ($("welderSearch")) $("welderSearch").addEventListener("input", refreshWelderView);
 if ($("welderTodayBtn")) $("welderTodayBtn").addEventListener("click", () => {
@@ -2010,5 +2077,3 @@ if ($('summaryEnd')) $('summaryEnd').value = today;
   } catch (e) {
     status("formStatus", "Impossible d’ouvrir la base locale : " + e.message, true);
   }
-})();
-})();
