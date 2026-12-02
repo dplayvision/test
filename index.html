@@ -60,6 +60,7 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
   .app-switcher a { font-size: 12px; }
 }
 
+.welder-schedule-compact select{margin:0;vertical-align:middle}.welder-schedule-compact .grid{gap:8px}.welder-schedule-compact label{font-size:13px}
 </style>
 </head>
 <body>
@@ -73,13 +74,17 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
   <button type="button" class="danger" id="welderLeaveBtn" disabled>⏹️ Départ soudeuse</button>
 </div>
 <div class="field" id="welderCurrentStatus" aria-live="polite">Aucun passage en cours.</div>
-<div class="field" style="margin-top:10px">
-  <strong>Horaire de la semaine</strong>
-  <div class="grid">
+<div class="field welder-schedule-compact" style="margin-top:8px;padding:8px 10px">
+  <label for="welderSchedulePreset" style="display:inline-block;margin:0 8px 0 0;font-size:13px;font-weight:700">Horaire :</label>
+  <select id="welderSchedulePreset" style="display:inline-block;width:auto;max-width:100%;min-height:34px;padding:5px 28px 5px 8px;font-size:13px">
+    <option value="06:00|14:00">06 h 00 – 14 h 00</option>
+    <option value="08:00|16:00">08 h 00 – 16 h 00</option>
+    <option value="custom">Autre horaire</option>
+  </select>
+  <div id="welderCustomSchedule" class="grid" hidden style="margin-top:8px">
     <div><label for="welderWorkStart">Début</label><input id="welderWorkStart" type="time" value="08:00"></div>
     <div><label for="welderWorkEnd">Fin</label><input id="welderWorkEnd" type="time" value="16:00"></div>
   </div>
-  <p class="hint">Modifie ces heures chaque semaine selon ton horaire (par exemple 06:00–14:00 ou 08:00–16:00).</p>
 </div>
 <div class="grid">
   <div><label for="welderStartDate">Du</label><input id="welderStartDate" type="date"></div>
