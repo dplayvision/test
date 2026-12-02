@@ -1825,9 +1825,18 @@ function buildWelderSummaryCanvas(sessions, leaveDays, from, to) {
 
   const pad = 34, rowH = 38, titleH = 112, dailyH = 42;
   const width = 900;
-  const absenceBlockH = 62 + absences.length * rowH;
-  const leaveBlockH = 72 + filteredLeaveDays.length * rowH;
-  const height = Math.max(420, titleH + 72 + filtered.length * rowH + absenceBlockH + leaveBlockH + 64 + daily.size * dailyH + 70);
+  let schedule = { start: "06:00", end: "14:00" };
+  let timeRows = [];
+  try {
+    schedule = readWelderSchedule();
+    timeRows = buildWelderTimeRows(filtered, fromMs, toMs, schedule);
+  } catch (error) {
+    console.warn("Horaire de soudage non disponible pour l’export :", error);
+  }
+  const absenceBlockH = 62 + Math.max(1, absences.length) * rowH;
+  const timeBlockH = 100 + Math.max(1, timeRows.length) * rowH;
+  const leaveBlockH = 72 + Math.max(1, filteredLeaveDays.length) * rowH;
+  const height = Math.max(500, titleH + 72 + filtered.length * rowH + absenceBlockH + timeBlockH + leaveBlockH + 64 + daily.size * dailyH + 70);
   const canvas = document.createElement("canvas");
   canvas.width = width * 2;
   canvas.height = height * 2;
@@ -1919,6 +1928,56 @@ function buildWelderSummaryCanvas(sessions, leaveDays, from, to) {
   } else {
     ctx.fillStyle = "#65718a";
     ctx.fillText("Aucune période hors soudeuse enregistrée sur cette période.", pad, y + 24);
+    y += rowH;
+  }
+
+  // Répartition du temps : mêmes couleurs que le tableau affiché dans l’application.
+  y += 24;
+  ctx.font = "bold 19px Arial";
+  ctx.fillStyle = "#172033";
+  ctx.fillText("RÉPARTITION DU TEMPS", pad, y);
+  y += 23;
+  ctx.font = "14px Arial";
+  ctx.fillStyle = "#65718a";
+  ctx.fillText(`Horaire : ${schedule.start}–${schedule.end}  •  🔴 Hors soudage  •  🟢 Soudage`, pad, y);
+  y += 12;
+  const timeCols = [
+    { label: "DATE", x: pad },
+    { label: "DE", x: 225 },
+    { label: "À", x: 330 },
+    { label: "TYPE", x: 440 },
+    { label: "DURÉE", x: 700 }
+  ];
+  ctx.fillStyle = "#e8efff";
+  ctx.fillRect(pad, y, width - pad * 2, 32);
+  ctx.font = "bold 13px Arial";
+  ctx.fillStyle = "#172033";
+  timeCols.forEach(c => ctx.fillText(c.label, c.x, y + 21));
+  y += 32;
+  if (timeRows.length) {
+    timeRows.forEach(row => {
+      const isOn = row.type === "on";
+      ctx.fillStyle = isOn ? "#dcfce7" : "#fee2e2";
+      ctx.fillRect(pad, y, width - pad * 2, rowH);
+      ctx.fillStyle = isOn ? "#166534" : "#991b1b";
+      ctx.font = "14px Arial";
+      const minutes = Math.max(0, Math.floor((row.end - row.start) / 60000));
+      const values = [
+        new Date(row.day + "T12:00:00").toLocaleDateString("fr-BE"),
+        formatWelderTime(row.start),
+        formatWelderTime(row.end),
+        isOn ? "Soudage" : "Hors soudage",
+        durationLabel(minutes * 60000)
+      ];
+      values.forEach((value, i) => ctx.fillText(String(value), timeCols[i].x, y + 24));
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.beginPath(); ctx.moveTo(pad, y + rowH); ctx.lineTo(width - pad, y + rowH); ctx.stroke();
+      y += rowH;
+    });
+  } else {
+    ctx.fillStyle = "#65718a";
+    ctx.font = "14px Arial";
+    ctx.fillText("Aucune période à afficher.", pad, y + 24);
     y += rowH;
   }
 
@@ -2098,4 +2157,6 @@ if ($('summaryEnd')) $('summaryEnd').value = today;
     await refreshWelderView();
     if (cloudUser) await startCloudServices(cloudUser);
   } catch (e) {
-    sta
+    status("formStatus", "Impossible d’ouvrir la base locale : " + e.message, true);
+  }
+})();
