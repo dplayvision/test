@@ -1572,8 +1572,13 @@ function fromWelderDateTimeLocal(value) {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 function readWelderSchedule() {
-  const start = $("welderWorkStart")?.value || "08:00";
-  const end = $("welderWorkEnd")?.value || "16:00";
+  const selected = document.querySelector('input[name="welderScheduleChoice"]:checked')?.value || "06-14";
+  let start = "06:00", end = "14:00";
+  if (selected === "08-16") { start = "08:00"; end = "16:00"; }
+  if (selected === "custom") {
+    start = $("welderWorkStart")?.value || "08:00";
+    end = $("welderWorkEnd")?.value || "16:00";
+  }
   const toMinutes = value => {
     const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
     return match ? Number(match[1]) * 60 + Number(match[2]) : null;
@@ -1582,7 +1587,7 @@ function readWelderSchedule() {
   if (startMinutes === null || endMinutes === null || endMinutes <= startMinutes) {
     throw new Error("Vérifie ton horaire : l’heure de fin doit être après l’heure de début.");
   }
-  return { start, end, startMinutes, endMinutes };
+  return { mode: selected, start, end, startMinutes, endMinutes };
 }
 function welderScheduleTimestamp(dateKey, minutes) {
   const [year, month, day] = dateKey.split("-").map(Number);
@@ -1650,7 +1655,7 @@ async function refreshWelderView() {
   let timeTable = "";
   try {
     schedule = readWelderSchedule();
-    timeRows = buildWelderTimeRows(dateFiltered, fromMs, toMs, schedule);
+    timeRows = buildWelderTimeRows(filtered, fromMs, toMs, schedule);
     const tableRows = timeRows.map(row => {
       const isOn = row.type === "on";
       const minutes = Math.max(0, Math.floor((row.end - row.start) / 60000));
@@ -2033,24 +2038,36 @@ if ($("welderLeaveBtn")) $("welderLeaveBtn").addEventListener("click", async () 
   }
 });
 // Horaire hebdomadaire conservé sur cet appareil.
+function updateWelderCustomScheduleVisibility() {
+  const selected = document.querySelector('input[name="welderScheduleChoice"]:checked')?.value || "06-14";
+  const customBox = $("welderCustomSchedule");
+  if (customBox) customBox.hidden = selected !== "custom";
+}
+function saveWelderScheduleChoice() {
+  try {
+    const schedule = readWelderSchedule();
+    localStorage.setItem("scanChassisWelderSchedule", JSON.stringify({ mode: schedule.mode, start: schedule.start, end: schedule.end }));
+    updateWelderCustomScheduleVisibility();
+    refreshWelderView();
+    status("welderStatus", "Horaire hebdomadaire enregistré sur cet appareil.");
+  } catch (error) {
+    status("welderStatus", error.message, true);
+  }
+}
 try {
   const savedSchedule = JSON.parse(localStorage.getItem("scanChassisWelderSchedule") || "null");
   if (savedSchedule) {
+    const mode = savedSchedule.mode || ((savedSchedule.start === "06:00" && savedSchedule.end === "14:00") ? "06-14" : ((savedSchedule.start === "08:00" && savedSchedule.end === "16:00") ? "08-16" : "custom"));
+    const radio = document.querySelector(`input[name="welderScheduleChoice"][value="${mode}"]`);
+    if (radio) radio.checked = true;
     if ($("welderWorkStart") && savedSchedule.start) $("welderWorkStart").value = savedSchedule.start;
     if ($("welderWorkEnd") && savedSchedule.end) $("welderWorkEnd").value = savedSchedule.end;
   }
 } catch {}
+updateWelderCustomScheduleVisibility();
+document.querySelectorAll('input[name="welderScheduleChoice"]').forEach(input => input.addEventListener("change", saveWelderScheduleChoice));
 ["welderWorkStart", "welderWorkEnd"].forEach(id => {
-  if ($(id)) $(id).addEventListener("change", () => {
-    try {
-      const schedule = readWelderSchedule();
-      localStorage.setItem("scanChassisWelderSchedule", JSON.stringify({ start: schedule.start, end: schedule.end }));
-      refreshWelderView();
-      status("welderStatus", "Horaire hebdomadaire enregistré sur cet appareil.");
-    } catch (error) {
-      status("welderStatus", error.message, true);
-    }
-  });
+  if ($(id)) $(id).addEventListener("change", saveWelderScheduleChoice);
 });
 if ($("welderFilterBtn")) $("welderFilterBtn").addEventListener("click", refreshWelderView);
 if ($("welderSearch")) $("welderSearch").addEventListener("input", refreshWelderView);
@@ -2076,6 +2093,3 @@ if ($('summaryEnd')) $('summaryEnd').value = today;
     if (cloudUser) await startCloudServices(cloudUser);
   } catch (e) {
     status("formStatus", "Impossible d’ouvrir la base locale : " + e.message, true);
-  }
-})();
-})();
