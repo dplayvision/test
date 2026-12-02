@@ -61,11 +61,21 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
 }
 
 .welder-schedule-compact select{margin:0;vertical-align:middle}.welder-schedule-compact .grid{gap:8px}.welder-schedule-compact label{font-size:13px}
+
+.work-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:5px;background:#e8edf6;border:1px solid #dfe6f0;border-radius:14px;position:sticky;top:8px;z-index:20}
+.work-tab{border-radius:10px;min-height:44px;background:transparent;color:#334155;font-size:15px}
+.work-tab.active{background:#2563eb;color:#fff;box-shadow:0 2px 8px rgba(37,99,235,.22)}
+#scanView[hidden],#welderView[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <header><div class="eyebrow">Atelier • Suivi de production</div><h1>📷 Scan Châssis</h1><p>Scanne l’étiquette, coche les opérations et retrouve chaque fiche.</p></header>
 <main>
+<div class="work-tabs" role="tablist" aria-label="Choisir la partie de l’application">
+  <button type="button" class="work-tab" id="showScanTab" role="tab" aria-selected="true" aria-controls="scanView">📷 Scan</button>
+  <button type="button" class="work-tab" id="showWelderTab" role="tab" aria-selected="false" aria-controls="welderView">🔧 Soudage</button>
+</div>
+<div id="welderView" hidden>
 <section class="card" id="welderCard">
 <h2>Suivi du temps à la soudeuse</h2>
 <p class="hint">Appuie sur Arrivée quand tu commences à la soudeuse et sur Départ quand tu quittes ton poste. L’heure est enregistrée automatiquement.</p>
@@ -102,6 +112,8 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
 <div class="status" id="welderStatus" aria-live="polite"></div>
 <p class="hint">Les passages sont conservés dans la mémoire de cette application sur cet appareil. Pense à garder une sauvegarde si tu changes de téléphone.</p>
 </section>
+</div>
+<div id="scanView">
 <section class="card"><h2>1. Étiquette originale</h2>
 <div class="actions" style="margin-top:0"><button type="button" class="primary" id="startScanBtn">📷 Ouvrir le scanner en direct</button><button type="button" class="secondary" id="captureBtn" disabled>📸 Capturer l’étiquette</button><button type="button" class="neutral" id="stopScanBtn" disabled>Fermer la caméra</button></div>
 <video id="liveVideo" playsinline muted style="display:none;width:100%;max-height:360px;object-fit:contain;background:#0f172a;border-radius:12px;margin-top:10px"></video>
@@ -153,6 +165,7 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
 <div class="status" id="summaryStatus" aria-live="polite"></div>
 </section>
 <section class="card" id="cloudCard"><h2>☁️ Synchronisation Google</h2><p class="hint">Connecte-toi avec le même compte Google sur tes deux GSM pour transférer les fiches.</p><div class="actions"><button type="button" class="secondary" id="googleLoginBtn">Connexion Google</button><button type="button" class="neutral" id="googleLogoutBtn" hidden>Déconnexion</button></div><div class="status" id="cloudUserStatus" aria-live="polite">Non connecté</div><div class="actions"><button type="button" class="primary" id="cloudSyncBtn" disabled>Synchroniser les fiches</button></div><div class="status" id="cloudSyncStatus" aria-live="polite"></div><p class="hint">Les photos sont réduites avant l’envoi. Firestore limite chaque document à 1 Mio ; si une photo reste trop volumineuse, elle ne pourra pas être synchronisée. Garde les sauvegardes JSON en complément.</p></section>
+</div>
 </main>
 <div id="cropModal" role="dialog" aria-modal="true" aria-label="Cadrer l’étiquette">
   <div class="crop-panel">
@@ -187,6 +200,27 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
   if (active) active.setAttribute("aria-current", "page");
 })();
 </script>
+
+<script>
+(function(){
+  const scanTab=document.getElementById('showScanTab');
+  const welderTab=document.getElementById('showWelderTab');
+  const scanView=document.getElementById('scanView');
+  const welderView=document.getElementById('welderView');
+  function showWorkView(which){
+    const scan=which==='scan';
+    scanView.hidden=!scan;
+    welderView.hidden=scan;
+    scanTab.classList.toggle('active',scan);
+    welderTab.classList.toggle('active',!scan);
+    scanTab.setAttribute('aria-selected',String(scan));
+    welderTab.setAttribute('aria-selected',String(!scan));
+    window.scrollTo({top:0,behavior:'instant'});
+  }
+  scanTab.addEventListener('click',()=>showWorkView('scan'));
+  welderTab.addEventListener('click',()=>showWorkView('welder'));
+  showWorkView('scan');
+})();
+</script>
 </body>
 </html>
-
