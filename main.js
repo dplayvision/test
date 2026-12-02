@@ -1572,8 +1572,14 @@ function fromWelderDateTimeLocal(value) {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 function readWelderSchedule() {
-  const start = $("welderWorkStart")?.value || "08:00";
-  const end = $("welderWorkEnd")?.value || "16:00";
+  const preset = $("welderSchedulePreset")?.value || "06:00|14:00";
+  let start, end;
+  if (preset === "custom") {
+    start = $("welderWorkStart")?.value || "08:00";
+    end = $("welderWorkEnd")?.value || "16:00";
+  } else {
+    [start, end] = preset.split("|");
+  }
   const toMinutes = value => {
     const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
     return match ? Number(match[1]) * 60 + Number(match[2]) : null;
@@ -1582,7 +1588,7 @@ function readWelderSchedule() {
   if (startMinutes === null || endMinutes === null || endMinutes <= startMinutes) {
     throw new Error("Vérifie ton horaire : l’heure de fin doit être après l’heure de début.");
   }
-  return { start, end, startMinutes, endMinutes };
+  return { preset, start, end, startMinutes, endMinutes };
 }
 function welderScheduleTimestamp(dateKey, minutes) {
   const [year, month, day] = dateKey.split("-").map(Number);
@@ -1592,17 +1598,21 @@ function buildWelderTimeRows(sessions, fromMs, toMs, schedule) {
   const byDay = new Map();
   for (const session of sessions) {
     const day = localDateKey(session.startedAt);
-    const start = Math.max(Number(session.startedAt), welderScheduleTimestamp(day, schedule.startMinutes));
-    const end = Math.min(Number(session.endedAt || Date.now()), welderScheduleTimestamp(day, schedule.endMinutes));
-    if (end <= start) continue;
+    // Garder l'heure réellement encodée, même si elle précède le début théorique du poste.
+    const start = Number(session.startedAt);
+    const end = Number(session.endedAt || Date.now());
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
     if (!byDay.has(day)) byDay.set(day, []);
     byDay.get(day).push({ start, end });
   }
   const rows = [];
   for (const [day, periods] of [...byDay.entries()].sort((a,b) => a[0].localeCompare(b[0]))) {
-    const dayStart = welderScheduleTimestamp(day, schedule.startMinutes);
-    const dayEnd = welderScheduleTimestamp(day, schedule.endMinutes);
+    const scheduledStart = welderScheduleTimestamp(day, schedule.startMinutes);
+    const scheduledEnd = welderScheduleTimestamp(day, schedule.endMinutes);
     const clipped = periods.sort((a,b) => a.start - b.start);
+    // Étendre la plage affichée si un passage réel commence avant ou finit après l'horaire choisi.
+    const dayStart = Math.min(scheduledStart, clipped[0].start);
+    const dayEnd = Math.max(scheduledEnd, ...clipped.map(period => period.end));
     let cursor = dayStart;
     for (const period of clipped) {
       const start = Math.max(cursor, period.start);
@@ -2032,25 +2042,38 @@ if ($("welderLeaveBtn")) $("welderLeaveBtn").addEventListener("click", async () 
     status("welderStatus", "Impossible d’enregistrer le départ : " + error.message, true);
   }
 });
-// Horaire hebdomadaire conservé sur cet appareil.
+// Horaire hebdomadaire conservé sur cet appareil, avec compatibilité des anciens réglages.
+function updateWelderCustomScheduleVisibility() {
+  const custom = $("welderSchedulePreset")?.value === "custom";
+  if ($("welderCustomSchedule")) $("welderCustomSchedule").hidden = !custom;
+}
+function saveWelderSchedule() {
+  try {
+    const schedule = readWelderSchedule();
+    localStorage.setItem("scanChassisWelderSchedule", JSON.stringify({ preset: schedule.preset, start: schedule.start, end: schedule.end }));
+    updateWelderCustomScheduleVisibility();
+    refreshWelderView();
+    status("welderStatus", "Horaire hebdomadaire enregistré sur cet appareil.");
+  } catch (error) {
+    status("welderStatus", error.message, true);
+  }
+}
 try {
   const savedSchedule = JSON.parse(localStorage.getItem("scanChassisWelderSchedule") || "null");
   if (savedSchedule) {
+    const preset = savedSchedule.preset || (savedSchedule.start === "06:00" && savedSchedule.end === "14:00" ? "06:00|14:00" : savedSchedule.start === "08:00" && savedSchedule.end === "16:00" ? "08:00|16:00" : "custom");
+    if ($("welderSchedulePreset")) $("welderSchedulePreset").value = preset;
     if ($("welderWorkStart") && savedSchedule.start) $("welderWorkStart").value = savedSchedule.start;
     if ($("welderWorkEnd") && savedSchedule.end) $("welderWorkEnd").value = savedSchedule.end;
   }
 } catch {}
+updateWelderCustomScheduleVisibility();
+if ($("welderSchedulePreset")) $("welderSchedulePreset").addEventListener("change", () => {
+  updateWelderCustomScheduleVisibility();
+  saveWelderSchedule();
+});
 ["welderWorkStart", "welderWorkEnd"].forEach(id => {
-  if ($(id)) $(id).addEventListener("change", () => {
-    try {
-      const schedule = readWelderSchedule();
-      localStorage.setItem("scanChassisWelderSchedule", JSON.stringify({ start: schedule.start, end: schedule.end }));
-      refreshWelderView();
-      status("welderStatus", "Horaire hebdomadaire enregistré sur cet appareil.");
-    } catch (error) {
-      status("welderStatus", error.message, true);
-    }
-  });
+  if ($(id)) $(id).addEventListener("change", saveWelderSchedule);
 });
 if ($("welderFilterBtn")) $("welderFilterBtn").addEventListener("click", refreshWelderView);
 if ($("welderSearch")) $("welderSearch").addEventListener("input", refreshWelderView);
