@@ -2093,3 +2093,6 @@ if ($('summaryEnd')) $('summaryEnd').value = today;
     if (cloudUser) await startCloudServices(cloudUser);
   } catch (e) {
     status("formStatus", "Impossible d’ouvrir la base locale : " + e.message, true);
+  }
+})();
+})();
