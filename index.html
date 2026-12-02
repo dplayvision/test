@@ -19,6 +19,7 @@ button,.file-button{border:0;border-radius:11px;padding:12px 14px;font:inherit;f
 .record{border:1px solid var(--line);border-radius:13px;padding:12px;margin-top:10px}.record-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.record h3{margin:0 0 5px;font-size:16px;overflow-wrap:anywhere}.record p{margin:4px 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}.record img{width:100%;max-height:220px;object-fit:contain;border-radius:9px;background:#f1f5f9;margin-top:10px}.record .actions button{font-size:13px;padding:9px}.empty{text-align:center;padding:24px 8px;color:var(--muted)}.status{margin-top:10px;font-size:13px;font-weight:700}footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 25px}
 @media(max-width:420px){.grid{grid-template-columns:1fr}header h1{font-size:24px}.card{padding:14px}}
 .field{padding:10px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;margin-top:8px;overflow-wrap:anywhere;white-space:pre-wrap}
+.welder-schedule-choice{display:flex;align-items:center;gap:10px;padding:9px 4px;font-weight:600}.welder-schedule-choice input{width:20px;height:20px;flex:0 0 auto}
 .welder-time-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
 .welder-time-table th,.welder-time-table td{padding:7px 6px;text-align:left;border-bottom:1px solid #e2e8f0;white-space:nowrap}
 .welder-time-table th{background:#e8efff}
@@ -75,11 +76,14 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
 <div class="field" id="welderCurrentStatus" aria-live="polite">Aucun passage en cours.</div>
 <div class="field" style="margin-top:10px">
   <strong>Horaire de la semaine</strong>
-  <div class="grid">
-    <div><label for="welderWorkStart">Début</label><input id="welderWorkStart" type="time" value="08:00"></div>
-    <div><label for="welderWorkEnd">Fin</label><input id="welderWorkEnd" type="time" value="16:00"></div>
+  <p class="hint">Coche l’horaire que tu fais cette semaine :</p>
+  <label class="welder-schedule-choice"><input type="radio" name="welderScheduleChoice" value="06-14" checked> 06 h 00 – 14 h 00</label>
+  <label class="welder-schedule-choice"><input type="radio" name="welderScheduleChoice" value="08-16"> 08 h 00 – 16 h 00</label>
+  <label class="welder-schedule-choice"><input type="radio" name="welderScheduleChoice" value="custom"> Autre horaire (modifiable)</label>
+  <div id="welderCustomSchedule" class="grid" hidden>
+    <div><label for="welderWorkStart">Début personnalisé</label><input id="welderWorkStart" type="time" value="08:00"></div>
+    <div><label for="welderWorkEnd">Fin personnalisée</label><input id="welderWorkEnd" type="time" value="16:00"></div>
   </div>
-  <p class="hint">Modifie ces heures chaque semaine selon ton horaire (par exemple 06:00–14:00 ou 08:00–16:00).</p>
 </div>
 <div class="grid">
   <div><label for="welderStartDate">Du</label><input id="welderStartDate" type="date"></div>
