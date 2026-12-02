@@ -2077,3 +2077,5 @@ if ($('summaryEnd')) $('summaryEnd').value = today;
   } catch (e) {
     status("formStatus", "Impossible d’ouvrir la base locale : " + e.message, true);
   }
+})();
+})();
