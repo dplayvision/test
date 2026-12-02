@@ -1572,13 +1572,8 @@ function fromWelderDateTimeLocal(value) {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 function readWelderSchedule() {
-  const selected = $("welderScheduleChoice")?.value || "06-14";
-  let start = "06:00", end = "14:00";
-  if (selected === "08-16") { start = "08:00"; end = "16:00"; }
-  if (selected === "custom") {
-    start = $("welderWorkStart")?.value || "08:00";
-    end = $("welderWorkEnd")?.value || "16:00";
-  }
+  const start = $("welderWorkStart")?.value || "08:00";
+  const end = $("welderWorkEnd")?.value || "16:00";
   const toMinutes = value => {
     const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
     return match ? Number(match[1]) * 60 + Number(match[2]) : null;
@@ -1587,7 +1582,7 @@ function readWelderSchedule() {
   if (startMinutes === null || endMinutes === null || endMinutes <= startMinutes) {
     throw new Error("Vérifie ton horaire : l’heure de fin doit être après l’heure de début.");
   }
-  return { mode: selected, start, end, startMinutes, endMinutes };
+  return { start, end, startMinutes, endMinutes };
 }
 function welderScheduleTimestamp(dateKey, minutes) {
   const [year, month, day] = dateKey.split("-").map(Number);
@@ -1597,22 +1592,16 @@ function buildWelderTimeRows(sessions, fromMs, toMs, schedule) {
   const byDay = new Map();
   for (const session of sessions) {
     const day = localDateKey(session.startedAt);
-    // Conserver l'heure réellement encodée, même si elle précède le début
-    // de l'horaire choisi (ex. arrivée à 05:57 avec un horaire à 06:00).
-    const start = Number(session.startedAt);
-    const end = Number(session.endedAt || Date.now());
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+    const start = Math.max(Number(session.startedAt), welderScheduleTimestamp(day, schedule.startMinutes));
+    const end = Math.min(Number(session.endedAt || Date.now()), welderScheduleTimestamp(day, schedule.endMinutes));
+    if (end <= start) continue;
     if (!byDay.has(day)) byDay.set(day, []);
     byDay.get(day).push({ start, end });
   }
   const rows = [];
   for (const [day, periods] of [...byDay.entries()].sort((a,b) => a[0].localeCompare(b[0]))) {
-    const scheduledStart = welderScheduleTimestamp(day, schedule.startMinutes);
-    const scheduledEnd = welderScheduleTimestamp(day, schedule.endMinutes);
-    // La plage affichée s'étend jusqu'à la première arrivée réelle et, si
-    // nécessaire, jusqu'au dernier départ réellement encodé.
-    const dayStart = Math.min(scheduledStart, ...periods.map(period => period.start));
-    const dayEnd = Math.max(scheduledEnd, ...periods.map(period => period.end));
+    const dayStart = welderScheduleTimestamp(day, schedule.startMinutes);
+    const dayEnd = welderScheduleTimestamp(day, schedule.endMinutes);
     const clipped = periods.sort((a,b) => a.start - b.start);
     let cursor = dayStart;
     for (const period of clipped) {
@@ -1683,22 +1672,6 @@ async function refreshWelderView() {
   } catch (error) {
     timeTable = `<div class="field" style="color:#b91c1c">${escapeWelderText(error.message)}</div>`;
   }
-  // Ancien tableau des périodes entre deux passages, conservé pour garder la vue habituelle.
-  const chronological = [...filtered].sort((a, b) => a.startedAt - b.startedAt);
-  const absenceRows = [];
-  for (let i = 0; i < chronological.length - 1; i++) {
-    const previous = chronological[i];
-    const next = chronological[i + 1];
-    if (!previous.endedAt || localDateKey(previous.endedAt) !== localDateKey(next.startedAt) || next.startedAt <= previous.endedAt) continue;
-    absenceRows.push(`<tr><td>${escapeWelderText(formatWelderDate(previous.endedAt))}</td><td>${formatWelderTime(previous.endedAt)}</td><td>${formatWelderTime(next.startedAt)}</td></tr>`);
-  }
-  const absenceTable = `
-    <h3 style="margin:16px 0 8px">Pas à la soudeuse</h3>
-    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
-      <thead><tr style="background:#e8efff"><th style="padding:9px;text-align:left">Date</th><th style="padding:9px;text-align:left">Départ de la soudeuse</th><th style="padding:9px;text-align:left">Retour à la soudeuse</th></tr></thead>
-      <tbody>${absenceRows.length ? absenceRows.join("") : '<tr><td colspan="3" style="padding:9px">Aucune période à afficher pour cette date.</td></tr>'}</tbody>
-    </table></div>`;
-
   const filteredLeaveDays = leaveDays.filter(item => item.date >= (from || "0000-00-00") && item.date <= (to || "9999-12-31"));
   const leaveTable = `
     <h3 style="margin:16px 0 8px">Jours en congé</h3>
@@ -1708,7 +1681,7 @@ async function refreshWelderView() {
     </table></div>`;
 
   if (!filtered.length) {
-    target.innerHTML = '<div class="empty">Aucun passage trouvé pour cette période.</div>' + absenceTable + timeTable + leaveTable;
+    target.innerHTML = '<div class="empty">Aucun passage trouvé pour cette période.</div>' + timeTable + leaveTable;
     target.querySelectorAll('.welder-leave-delete').forEach(button => button.addEventListener('click', async () => { if (confirm('Supprimer ce jour de congé ?')) { await deleteWelderLeaveDay(Number(button.dataset.id)); await refreshWelderView(); } }));
     return;
   }
@@ -1747,7 +1720,6 @@ async function refreshWelderView() {
       <thead><tr style="background:#e8efff"><th style="padding:9px;text-align:left">Date</th><th style="padding:9px;text-align:left">Arrivée</th><th style="padding:9px;text-align:left">Départ</th><th style="padding:9px;text-align:left">Durée</th><th style="padding:9px;text-align:left">Actions</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
-    ${absenceTable}
     ${timeTable}
     ${leaveTable}
     <h3 style="margin:16px 0 8px">Synthèse par jour</h3>
@@ -1821,22 +1793,6 @@ function buildWelderSummaryCanvas(sessions, leaveDays, from, to) {
   const filtered = sessions
     .filter(session => session.startedAt >= fromMs && session.startedAt <= toMs)
     .sort((a, b) => a.startedAt - b.startedAt);
-  // Ancien tableau des périodes entre deux passages, conservé pour garder la vue habituelle.
-  const chronological = [...filtered].sort((a, b) => a.startedAt - b.startedAt);
-  const absenceRows = [];
-  for (let i = 0; i < chronological.length - 1; i++) {
-    const previous = chronological[i];
-    const next = chronological[i + 1];
-    if (!previous.endedAt || localDateKey(previous.endedAt) !== localDateKey(next.startedAt) || next.startedAt <= previous.endedAt) continue;
-    absenceRows.push(`<tr><td>${escapeWelderText(formatWelderDate(previous.endedAt))}</td><td>${formatWelderTime(previous.endedAt)}</td><td>${formatWelderTime(next.startedAt)}</td></tr>`);
-  }
-  const absenceTable = `
-    <h3 style="margin:16px 0 8px">Pas à la soudeuse</h3>
-    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
-      <thead><tr style="background:#e8efff"><th style="padding:9px;text-align:left">Date</th><th style="padding:9px;text-align:left">Départ de la soudeuse</th><th style="padding:9px;text-align:left">Retour à la soudeuse</th></tr></thead>
-      <tbody>${absenceRows.length ? absenceRows.join("") : '<tr><td colspan="3" style="padding:9px">Aucune période à afficher pour cette date.</td></tr>'}</tbody>
-    </table></div>`;
-
   const filteredLeaveDays = leaveDays.filter(item => item.date >= (from || "0000-00-00") && item.date <= (to || "9999-12-31"));
   const daily = new Map();
   const chronological = [...filtered].sort((a, b) => a.startedAt - b.startedAt);
@@ -2077,35 +2033,24 @@ if ($("welderLeaveBtn")) $("welderLeaveBtn").addEventListener("click", async () 
   }
 });
 // Horaire hebdomadaire conservé sur cet appareil.
-function updateWelderCustomScheduleVisibility() {
-  const selected = $("welderScheduleChoice")?.value || "06-14";
-  const customBox = $("welderCustomSchedule");
-  if (customBox) customBox.hidden = selected !== "custom";
-}
-function saveWelderScheduleChoice() {
-  try {
-    const schedule = readWelderSchedule();
-    localStorage.setItem("scanChassisWelderSchedule", JSON.stringify({ mode: schedule.mode, start: schedule.start, end: schedule.end }));
-    updateWelderCustomScheduleVisibility();
-    refreshWelderView();
-    status("welderStatus", "Horaire hebdomadaire enregistré sur cet appareil.");
-  } catch (error) {
-    status("welderStatus", error.message, true);
-  }
-}
 try {
   const savedSchedule = JSON.parse(localStorage.getItem("scanChassisWelderSchedule") || "null");
   if (savedSchedule) {
-    const mode = savedSchedule.mode || ((savedSchedule.start === "06:00" && savedSchedule.end === "14:00") ? "06-14" : ((savedSchedule.start === "08:00" && savedSchedule.end === "16:00") ? "08-16" : "custom"));
-    if ($("welderScheduleChoice")) $("welderScheduleChoice").value = mode;
     if ($("welderWorkStart") && savedSchedule.start) $("welderWorkStart").value = savedSchedule.start;
     if ($("welderWorkEnd") && savedSchedule.end) $("welderWorkEnd").value = savedSchedule.end;
   }
 } catch {}
-updateWelderCustomScheduleVisibility();
-if ($("welderScheduleChoice")) $("welderScheduleChoice").addEventListener("change", saveWelderScheduleChoice);
 ["welderWorkStart", "welderWorkEnd"].forEach(id => {
-  if ($(id)) $(id).addEventListener("change", saveWelderScheduleChoice);
+  if ($(id)) $(id).addEventListener("change", () => {
+    try {
+      const schedule = readWelderSchedule();
+      localStorage.setItem("scanChassisWelderSchedule", JSON.stringify({ start: schedule.start, end: schedule.end }));
+      refreshWelderView();
+      status("welderStatus", "Horaire hebdomadaire enregistré sur cet appareil.");
+    } catch (error) {
+      status("welderStatus", error.message, true);
+    }
+  });
 });
 if ($("welderFilterBtn")) $("welderFilterBtn").addEventListener("click", refreshWelderView);
 if ($("welderSearch")) $("welderSearch").addEventListener("input", refreshWelderView);
