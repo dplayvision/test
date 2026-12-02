@@ -1830,6 +1830,25 @@ function buildWelderSummaryCanvas(sessions, leaveDays, from, to) {
   try {
     schedule = readWelderSchedule();
     timeRows = buildWelderTimeRows(filtered, fromMs, toMs, schedule);
+
+    // Ajouter aussi la dernière période hors soudeuse jusqu’à la fin de l’horaire.
+    // Elle n’a pas de session suivante pour être détectée par la boucle précédente.
+    const lastSessionByDay = new Map();
+    for (const session of chronological) {
+      const dayKey = localDateKey(session.startedAt);
+      lastSessionByDay.set(dayKey, session);
+    }
+    for (const [dayKey, lastSession] of lastSessionByDay) {
+      if (!lastSession.endedAt) continue;
+      const shiftEnd = new Date(`${dayKey}T${schedule.end}:00`).getTime();
+      if (Number.isFinite(shiftEnd) && lastSession.endedAt < shiftEnd) {
+        absences.push({
+          date: formatWelderDate(lastSession.endedAt),
+          departure: formatWelderTime(lastSession.endedAt),
+          back: schedule.end
+        });
+      }
+    }
   } catch (error) {
     console.warn("Horaire de soudage non disponible pour l’export :", error);
   }
