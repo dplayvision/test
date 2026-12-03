@@ -1686,8 +1686,8 @@ async function refreshWelderView() {
   const leaveTable = `
     <h3 style="margin:16px 0 8px">Jours en congé</h3>
     <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
-      <thead><tr style="background:#fff1d6"><th style="padding:9px;text-align:left">Date</th><th style="padding:9px;text-align:left">Action</th></tr></thead>
-      <tbody>${filteredLeaveDays.length ? filteredLeaveDays.map(item => `<tr><td style="padding:9px">${escapeWelderText(new Date(item.date + "T12:00:00").toLocaleDateString("fr-BE"))}</td><td style="padding:9px"><button type="button" class="danger welder-leave-delete" data-id="${item.id}" style="padding:6px 9px;min-height:30px;font-size:12px">Supprimer</button></td></tr>`).join("") : '<tr><td colspan="2" style="padding:9px">Aucun jour de congé sur cette période.</td></tr>'}</tbody>
+      <thead><tr style="background:#fff1d6"><th style="padding:9px;text-align:left">Date</th><th style="padding:9px;text-align:left">Type</th><th style="padding:9px;text-align:left">Action</th></tr></thead>
+      <tbody>${filteredLeaveDays.length ? filteredLeaveDays.map(item => `<tr><td style="padding:9px">${escapeWelderText(new Date(item.date + "T12:00:00").toLocaleDateString("fr-BE"))}</td><td style="padding:9px">${item.type === "morning" ? "Demi-journée (matin)" : item.type === "afternoon" ? "Demi-journée (après-midi)" : "Journée complète"}</td><td style="padding:9px"><button type="button" class="danger welder-leave-delete" data-id="${item.id}" style="padding:6px 9px;min-height:30px;font-size:12px">Supprimer</button></td></tr>`).join("") : '<tr><td colspan="3" style="padding:9px">Aucun jour de congé sur cette période.</td></tr>'}</tbody>
     </table></div>`;
 
   if (!filtered.length) {
@@ -2006,12 +2006,12 @@ function buildWelderSummaryCanvas(sessions, leaveDays, from, to) {
   ctx.fillText("JOURS EN CONGÉ", pad, y);
   y += 16;
   ctx.fillStyle = "#fff1d6"; ctx.fillRect(pad, y, width - pad * 2, 32);
-  ctx.font = "bold 13px Arial"; ctx.fillStyle = "#172033"; ctx.fillText("DATE", pad, y + 21);
+  ctx.font = "bold 13px Arial"; ctx.fillStyle = "#172033"; ctx.fillText("DATE", pad, y + 21); ctx.fillText("TYPE", pad + 260, y + 21);
   y += 32; ctx.font = "14px Arial";
   if (filteredLeaveDays.length) {
     filteredLeaveDays.forEach((item, index) => {
       if (index % 2 === 1) { ctx.fillStyle = "#ffffff"; ctx.fillRect(pad, y, width - pad * 2, rowH); }
-      ctx.fillStyle = "#172033"; ctx.fillText(new Date(item.date + "T12:00:00").toLocaleDateString("fr-BE"), pad, y + 24); y += rowH;
+      ctx.fillStyle = "#172033"; ctx.fillText(new Date(item.date + "T12:00:00").toLocaleDateString("fr-BE"), pad, y + 24); ctx.fillText(item.type === "morning" ? "Demi-journée (matin)" : item.type === "afternoon" ? "Demi-journée (après-midi)" : "Journée complète", pad + 260, y + 24); y += rowH;
     });
   } else { ctx.fillStyle = "#65718a"; ctx.fillText("Aucun jour de congé enregistré sur cette période.", pad, y + 24); y += rowH; }
 
@@ -2080,14 +2080,15 @@ if ($("welderSaveImageBtn")) {
 
 if ($("welderAddLeaveBtn")) $("welderAddLeaveBtn").addEventListener("click", async () => {
   const date = $("welderLeaveDate")?.value;
+  const type = $("welderLeaveType")?.value || "full";
   if (!date) { status("welderStatus", "Choisis d’abord une date de congé.", true); return; }
   try {
     const existing = await allWelderLeaveDays();
-    if (existing.some(item => item.date === date)) { status("welderStatus", "Cette date est déjà enregistrée comme congé.", true); return; }
-    await saveWelderLeaveDay({ date });
+    if (existing.some(item => item.date === date)) { status("welderStatus", "Cette date est déjà enregistrée comme congé. Supprime l’entrée existante avant de la modifier.", true); return; }
+    await saveWelderLeaveDay({ date, type });
     await refreshWelderView();
-    status("welderStatus", "Jour de congé ajouté.");
-  } catch (error) { status("welderStatus", "Impossible d’ajouter le congé : " + error.message, true); }
+    status("welderStatus", type === "full" ? "Journée complète enregistrée." : type === "morning" ? "Demi-journée du matin enregistrée." : "Demi-journée de l’après-midi enregistrée.");
+  } catch (error) { status("welderStatus", "Impossible d’ajouter le congé : " + (error?.message || error), true); }
 });
 
 if ($("welderArriveBtn")) $("welderArriveBtn").addEventListener("click", async () => {
