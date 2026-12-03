@@ -6,7 +6,7 @@ import { getFirestore, collection, doc, getDocs, setDoc, deleteDoc, serverTimest
 (() => {
 "use strict";
 
-const DB_NAME = "scanChassisDB", DB_VERSION = 3, STORE = "fiches", WELDER_STORE = "welderSessions", WELDER_LEAVE_STORE = "welderLeaveDays";
+const DB_NAME = "scanChassisDB", DB_VERSION = 4, STORE = "fiches", WELDER_STORE = "welderSessions", WELDER_LEAVE_STORE = "welderLeaveDays";
 const OPS = ["Empilage","Double empilage","Retour","Double retour","Soudage / Nettoyage ouvrants","Soudage / Nettoyage dormants"];
 const OCR_PLACEHOLDER = "Le texte reconnu apparaîtra ici.";
 
