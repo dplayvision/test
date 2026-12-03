@@ -19,7 +19,6 @@ button,.file-button{border:0;border-radius:11px;padding:12px 14px;font:inherit;f
 .record{border:1px solid var(--line);border-radius:13px;padding:12px;margin-top:10px}.record-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.record h3{margin:0 0 5px;font-size:16px;overflow-wrap:anywhere}.record p{margin:4px 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}.record img{width:100%;max-height:220px;object-fit:contain;border-radius:9px;background:#f1f5f9;margin-top:10px}.record .actions button{font-size:13px;padding:9px}.empty{text-align:center;padding:24px 8px;color:var(--muted)}.status{margin-top:10px;font-size:13px;font-weight:700}footer{text-align:center;color:var(--muted);font-size:12px;padding:0 20px 25px}
 @media(max-width:420px){.grid{grid-template-columns:1fr}header h1{font-size:24px}.card{padding:14px}}
 .field{padding:10px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;margin-top:8px;overflow-wrap:anywhere;white-space:pre-wrap}
-.welder-schedule-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}.welder-schedule-bar label{font-weight:700;margin:0}.welder-schedule-bar select{width:auto;min-width:190px;max-width:100%;padding:7px 10px;font-size:14px}
 .welder-time-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
 .welder-time-table th,.welder-time-table td{padding:7px 6px;text-align:left;border-bottom:1px solid #e2e8f0;white-space:nowrap}
 .welder-time-table th{background:#e8efff}
@@ -61,11 +60,24 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
   .app-switcher a { font-size: 12px; }
 }
 
+.welder-schedule-compact select{margin:0;vertical-align:middle}.welder-schedule-compact .grid{gap:8px}.welder-schedule-compact label{font-size:13px}
+
+/* Séparation des espaces Scan et Soudage */
+.mode-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+.mode-switch button{min-height:48px;border:1px solid #d7e1f2;border-radius:12px;background:#e8efff;color:#1e40af;font-size:15px;font-weight:800}
+.mode-switch button[aria-pressed="true"]{background:#2563eb;color:#fff;border-color:#2563eb}
+.mode-panel{display:contents}
+.mode-panel[hidden]{display:none}
 </style>
 </head>
 <body>
 <header><div class="eyebrow">Atelier • Suivi de production</div><h1>📷 Scan Châssis</h1><p>Scanne l’étiquette, coche les opérations et retrouve chaque fiche.</p></header>
 <main>
+<div class="mode-switch" role="group" aria-label="Choisir l’espace">
+  <button type="button" id="showScanMode" aria-pressed="true">📷 Scan</button>
+  <button type="button" id="showWelderMode" aria-pressed="false">🔧 Soudage</button>
+</div>
+<div id="welderPanel" class="mode-panel" hidden>
 <section class="card" id="welderCard">
 <h2>Suivi du temps à la soudeuse</h2>
 <p class="hint">Appuie sur Arrivée quand tu commences à la soudeuse et sur Départ quand tu quittes ton poste. L’heure est enregistrée automatiquement.</p>
@@ -74,15 +86,13 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
   <button type="button" class="danger" id="welderLeaveBtn" disabled>⏹️ Départ soudeuse</button>
 </div>
 <div class="field" id="welderCurrentStatus" aria-live="polite">Aucun passage en cours.</div>
-<div class="field" style="margin-top:8px;padding:9px 11px">
-  <div class="welder-schedule-bar">
-    <label for="welderScheduleChoice">Horaire :</label>
-    <select id="welderScheduleChoice">
-      <option value="06-14">06 h 00 – 14 h 00</option>
-      <option value="08-16">08 h 00 – 16 h 00</option>
-      <option value="custom">Autre horaire…</option>
-    </select>
-  </div>
+<div class="field welder-schedule-compact" style="margin-top:8px;padding:8px 10px">
+  <label for="welderSchedulePreset" style="display:inline-block;margin:0 8px 0 0;font-size:13px;font-weight:700">Horaire :</label>
+  <select id="welderSchedulePreset" style="display:inline-block;width:auto;max-width:100%;min-height:34px;padding:5px 28px 5px 8px;font-size:13px">
+    <option value="06:00|14:00">06 h 00 – 14 h 00</option>
+    <option value="08:00|16:00">08 h 00 – 16 h 00</option>
+    <option value="custom">Autre horaire</option>
+  </select>
   <div id="welderCustomSchedule" class="grid" hidden style="margin-top:8px">
     <div><label for="welderWorkStart">Début</label><input id="welderWorkStart" type="time" value="08:00"></div>
     <div><label for="welderWorkEnd">Fin</label><input id="welderWorkEnd" type="time" value="16:00"></div>
@@ -107,6 +117,8 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
 <div class="status" id="welderStatus" aria-live="polite"></div>
 <p class="hint">Les passages sont conservés dans la mémoire de cette application sur cet appareil. Pense à garder une sauvegarde si tu changes de téléphone.</p>
 </section>
+</div>
+<div id="scanPanel" class="mode-panel">
 <section class="card"><h2>1. Étiquette originale</h2>
 <div class="actions" style="margin-top:0"><button type="button" class="primary" id="startScanBtn">📷 Ouvrir le scanner en direct</button><button type="button" class="secondary" id="captureBtn" disabled>📸 Capturer l’étiquette</button><button type="button" class="neutral" id="stopScanBtn" disabled>Fermer la caméra</button></div>
 <video id="liveVideo" playsinline muted style="display:none;width:100%;max-height:360px;object-fit:contain;background:#0f172a;border-radius:12px;margin-top:10px"></video>
@@ -158,6 +170,7 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
 <div class="status" id="summaryStatus" aria-live="polite"></div>
 </section>
 <section class="card" id="cloudCard"><h2>☁️ Synchronisation Google</h2><p class="hint">Connecte-toi avec le même compte Google sur tes deux GSM pour transférer les fiches.</p><div class="actions"><button type="button" class="secondary" id="googleLoginBtn">Connexion Google</button><button type="button" class="neutral" id="googleLogoutBtn" hidden>Déconnexion</button></div><div class="status" id="cloudUserStatus" aria-live="polite">Non connecté</div><div class="actions"><button type="button" class="primary" id="cloudSyncBtn" disabled>Synchroniser les fiches</button></div><div class="status" id="cloudSyncStatus" aria-live="polite"></div><p class="hint">Les photos sont réduites avant l’envoi. Firestore limite chaque document à 1 Mio ; si une photo reste trop volumineuse, elle ne pourra pas être synchronisée. Garde les sauvegardes JSON en complément.</p></section>
+</div>
 </main>
 <div id="cropModal" role="dialog" aria-modal="true" aria-label="Cadrer l’étiquette">
   <div class="crop-panel">
@@ -190,6 +203,27 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
   else if (path.indexOf("/repas/") !== -1) current = "repas";
   var active = document.querySelector(".app-switcher a[data-app=\"" + current + "\"]");
   if (active) active.setAttribute("aria-current", "page");
+})();
+</script>
+
+<script>
+(function(){
+  const scanButton = document.getElementById('showScanMode');
+  const welderButton = document.getElementById('showWelderMode');
+  const scanPanel = document.getElementById('scanPanel');
+  const welderPanel = document.getElementById('welderPanel');
+  if (!scanButton || !welderButton || !scanPanel || !welderPanel) return;
+  function showMode(mode) {
+    const isScan = mode === 'scan';
+    scanPanel.hidden = !isScan;
+    welderPanel.hidden = isScan;
+    scanButton.setAttribute('aria-pressed', String(isScan));
+    welderButton.setAttribute('aria-pressed', String(!isScan));
+    window.scrollTo({top: 0, behavior: 'auto'});
+  }
+  scanButton.addEventListener('click', () => showMode('scan'));
+  welderButton.addEventListener('click', () => showMode('welder'));
+  showMode('scan');
 })();
 </script>
 </body>
