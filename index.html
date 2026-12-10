@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f3f6fb">
-<title>Scan Châssis — Test PaddleOCR</title>
+<title>Scan Châssis &amp; Portes</title>
 <script type="module" src="./main.js"></script>
 <style>
 :root{--bg:#f3f6fb;--card:#fff;--ink:#172033;--muted:#65718a;--line:#dfe6f0;--blue:#2563eb;--blue2:#1d4ed8;--green:#15803d;--red:#b91c1c;--shadow:0 8px 28px rgba(28,45,80,.08)}
@@ -68,10 +68,20 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
 .mode-switch button[aria-pressed="true"]{background:#2563eb;color:#fff;border-color:#2563eb}
 .mode-panel{display:contents}
 .mode-panel[hidden]{display:none}
+
+.job-type-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+.job-type-switch button{border:1px solid #d7e1f2;background:#f1f5fb;color:#334155;border-radius:12px;padding:12px 8px;font-weight:800}
+.job-type-switch button[aria-pressed="true"]{background:#2563eb;color:#fff;border-color:#2563eb}
+.job-panel[hidden]{display:none!important}
+.door-field{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fbfcff}
+.door-field h3{font-size:15px;margin:0 0 10px}
+.door-choice{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;font-weight:650;margin:0}
+.door-choice input{width:20px;height:20px;flex-shrink:0;accent-color:var(--blue);margin:0}
+
 </style>
 </head>
 <body>
-<header><div class="eyebrow">Atelier • Suivi de production</div><h1>📷 Scan Châssis</h1><p>Scanne l’étiquette, coche les opérations et retrouve chaque fiche.</p></header>
+<header><div class="eyebrow">Atelier • Suivi de production</div><h1>📷 Scan Châssis &amp; Portes</h1><p>Scanne l’étiquette, choisis ton poste, coche les opérations et retrouve chaque fiche.</p></header>
 <main>
 <div class="mode-switch" role="group" aria-label="Choisir l’espace">
   <button type="button" id="showScanMode" aria-pressed="true">📷 Scan</button>
@@ -142,14 +152,50 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
 <p class="hint">Tu peux corriger le texte avant d’enregistrer. Les corrections seront conservées dans la fiche.</p></div>
 </section>
 <section class="card"><h2>2. Informations de la commande</h2><label for="clientName">Nom du client</label><input id="clientName" type="text" autocomplete="off" placeholder="Reconnu automatiquement si possible"><label for="orderNo">Numéro de commande *</label><input id="orderNo" type="text" autocomplete="off" placeholder="Ex. : 26CR02781"><label for="frameNo">Numéro du châssis *</label><input id="frameNo" type="text" autocomplete="off" placeholder="Scanner ou encoder le numéro"><p class="hint">Les champs peuvent être corrigés manuellement après la lecture.</p></section>
-<section class="card"><h2>3. Opérations à effectuer</h2><div class="grid" id="operations">
-<label class="op"><input type="checkbox" value="Empilage"> <span>Empilage</span></label><label class="op"><input type="checkbox" value="Double empilage"> <span>Double empilage</span></label><label class="op"><input type="checkbox" value="Retour"> <span>Retour</span></label><label class="op"><input type="checkbox" value="Double retour"> <span>Double retour</span></label><label class="op"><input type="checkbox" value="Soudage / Nettoyage ouvrants"> <span>Soudage / Nettoyage ouvrants</span></label><label class="op"><input type="checkbox" value="Soudage / Nettoyage dormants"> <span>Soudage / Nettoyage dormants</span></label>
-<label class="op"><input type="checkbox" id="horizontalTraverseCheck" value="Traverse horizontale"> <span>Traverse horizontale</span></label>
-<label class="op"><input type="checkbox" id="deductionLateralCheck" value="Déduction fixe latéral"> <span>Déduction fixe latéral</span></label>
+<section class="card"><h2>3. Type de poste et opérations</h2>
+<div class="job-type-switch" role="group" aria-label="Type de poste">
+  <button type="button" id="jobTypeFrameBtn" aria-pressed="true">🪟 Châssis</button>
+  <button type="button" id="jobTypeDoorBtn" aria-pressed="false">🚪 Portes</button>
 </div>
-<div class="grid operation-options">
-<div id="horizontalTraverseOptions" class="operation-suboption" hidden><label for="horizontalTraverseCount">Nombre de traverses horizontales</label><select id="horizontalTraverseCount"><option value="1">1 traverse</option><option value="2">2 traverses</option><option value="3">3 traverses</option><option value="4">4 traverses</option><option value="5">5 traverses</option><option value="6">6 traverses</option><option value="7">7 traverses</option><option value="8">8 traverses</option><option value="9">9 traverses</option><option value="10">10 traverses</option></select></div>
-<div id="deductionLateralOptions" class="operation-suboption" hidden><label for="deductionLateralType">Type de déduction fixe latéral</label><select id="deductionLateralType"><option value="Joint bas">Joint bas</option><option value="Seuil déligné">Seuil déligné</option></select></div>
+<div id="frameOperationsPanel" class="job-panel">
+  <h3 style="margin:0 0 12px">Opérations châssis</h3>
+  <div class="grid" id="operations">
+  <label class="op"><input type="checkbox" value="Empilage"> <span>Empilage</span></label><label class="op"><input type="checkbox" value="Double empilage"> <span>Double empilage</span></label><label class="op"><input type="checkbox" value="Retour"> <span>Retour</span></label><label class="op"><input type="checkbox" value="Double retour"> <span>Double retour</span></label><label class="op"><input type="checkbox" value="Soudage / Nettoyage ouvrants"> <span>Soudage / Nettoyage ouvrants</span></label><label class="op"><input type="checkbox" value="Soudage / Nettoyage dormants"> <span>Soudage / Nettoyage dormants</span></label>
+  <label class="op"><input type="checkbox" id="horizontalTraverseCheck" value="Traverse horizontale"> <span>Traverse horizontale</span></label>
+  <label class="op"><input type="checkbox" id="deductionLateralCheck" value="Déduction fixe latéral"> <span>Déduction fixe latéral</span></label>
+  </div>
+  <div class="grid operation-options">
+    <div id="horizontalTraverseOptions" class="operation-suboption" hidden><label for="horizontalTraverseCount">Nombre de traverses horizontales</label><select id="horizontalTraverseCount"><option value="1">1 traverse</option><option value="2">2 traverses</option><option value="3">3 traverses</option><option value="4">4 traverses</option><option value="5">5 traverses</option><option value="6">6 traverses</option><option value="7">7 traverses</option><option value="8">8 traverses</option><option value="9">9 traverses</option><option value="10">10 traverses</option></select></div>
+    <div id="deductionLateralOptions" class="operation-suboption" hidden><label for="deductionLateralType">Type de déduction fixe latéral</label><select id="deductionLateralType"><option value="Joint bas">Joint bas</option><option value="Seuil déligné">Seuil déligné</option></select></div>
+  </div>
+</div>
+<div id="doorOperationsPanel" class="job-panel" hidden>
+  <div class="door-field">
+    <h3>Type de porte</h3>
+    <div class="grid" id="doorTypeChoices">
+      <label class="door-choice"><input type="radio" name="doorType" value="Porte"><span>Porte</span></label>
+      <label class="door-choice"><input type="radio" name="doorType" value="Porte SA"><span>Porte SA</span></label>
+      <label class="door-choice"><input type="radio" name="doorType" value="Double porte"><span>Double porte</span></label>
+      <label class="door-choice"><input type="radio" name="doorType" value="Double porte SA"><span>Double porte SA</span></label>
+    </div>
+  </div>
+  <div class="door-field">
+    <h3>Options</h3>
+    <div class="grid" id="doorOptions">
+      <label class="door-choice"><input type="checkbox" value="Crémone Genuis"><span>Crémone Genuis</span></label>
+      <label class="door-choice"><input type="checkbox" value="Ferme-porte"><span>Ferme-porte</span></label>
+      <label class="door-choice"><input type="checkbox" value="Gâche filante"><span>Gâche filante</span></label>
+      <label class="door-choice"><input type="checkbox" value="Gâche électrique"><span>Gâche électrique</span></label>
+      <label class="door-choice"><input type="checkbox" value="Contacteur d'alarme"><span>Contacteur d'alarme</span></label>
+    </div>
+  </div>
+  <div class="door-field">
+    <h3>Forages / problèmes</h3>
+    <div class="grid" id="doorProblems">
+      <label class="door-choice"><input type="checkbox" value="Forage charnière dormant"><span>Forage charnière dormant</span></label>
+      <label class="door-choice"><input type="checkbox" value="Forage charnière ouvrant"><span>Forage charnière ouvrant</span></label>
+    </div>
+  </div>
 </div>
 <label for="notes">Remarque (facultatif)</label><textarea id="notes" rows="2" placeholder="Une précision si nécessaire"></textarea><div class="actions"><button type="button" class="primary" id="saveBtn">💾 Enregistrer la fiche</button><button type="button" class="neutral" id="resetBtn">Nouvelle fiche / Effacer</button></div><div class="status" id="formStatus" aria-live="polite"></div></section>
 
