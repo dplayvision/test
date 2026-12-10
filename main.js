@@ -8,6 +8,9 @@ import { getFirestore, collection, doc, getDocs, setDoc, deleteDoc, serverTimest
 
 const DB_NAME = "scanChassisDB", DB_VERSION = 4, STORE = "fiches", WELDER_STORE = "welderSessions", WELDER_LEAVE_STORE = "welderLeaveDays";
 const OPS = ["Empilage","Double empilage","Retour","Double retour","Soudage / Nettoyage ouvrants","Soudage / Nettoyage dormants"];
+const DOOR_TYPES = ["Porte", "Porte SA", "Double porte", "Double porte SA"];
+const DOOR_OPTIONS = ["Crémone Genuis", "Ferme-porte", "Gâche filante", "Gâche électrique", "Contacteur d'alarme"];
+const DOOR_PROBLEMS = ["Forage charnière dormant", "Forage charnière ouvrant"];
 const OCR_PLACEHOLDER = "Le texte reconnu apparaîtra ici.";
 
 // Même projet Firebase que Mes paiements. La clé apiKey est une configuration web publique.
@@ -107,6 +110,10 @@ async function cloudSyncAllUnlocked() {
       clientName: String(rec.clientName || ""),
       orderNo: String(rec.orderNo || ""),
       frameNo: String(rec.frameNo || ""),
+      jobType: rec.jobType === "door" ? "door" : "frame",
+      doorType: String(rec.doorType || ""),
+      doorOptions: Array.isArray(rec.doorOptions) ? rec.doorOptions : [],
+      doorProblems: Array.isArray(rec.doorProblems) ? rec.doorProblems : [],
       operations: Array.isArray(rec.operations) ? rec.operations : [],
       horizontalTraverses: Number(rec.horizontalTraverses || 0) || null,
       deductionLateralType: rec.deductionLateralType || null,
@@ -154,6 +161,10 @@ async function cloudSyncAllUnlocked() {
       clientName: String(data.clientName || ""),
       orderNo: String(data.orderNo || ""),
       frameNo: String(data.frameNo || ""),
+      jobType: data.jobType === "door" ? "door" : "frame",
+      doorType: String(data.doorType || ""),
+      doorOptions: Array.isArray(data.doorOptions) ? data.doorOptions : [],
+      doorProblems: Array.isArray(data.doorProblems) ? data.doorProblems : [],
       operations: Array.isArray(data.operations) ? data.operations : [],
       horizontalTraverses: Number(data.horizontalTraverses || 0) || null,
       deductionLateralType: data.deductionLateralType || null,
@@ -254,6 +265,10 @@ async function startCloudServices(user) {
             clientName: String(data.clientName || ""),
             orderNo: String(data.orderNo || ""),
             frameNo: String(data.frameNo || ""),
+            jobType: data.jobType === "door" ? "door" : "frame",
+            doorType: String(data.doorType || ""),
+            doorOptions: Array.isArray(data.doorOptions) ? data.doorOptions : [],
+            doorProblems: Array.isArray(data.doorProblems) ? data.doorProblems : [],
             operations: Array.isArray(data.operations) ? data.operations : [],
             horizontalTraverses: Number(data.horizontalTraverses || 0) || null,
             deductionLateralType: data.deductionLateralType || null,
@@ -381,6 +396,28 @@ function deleteWelderLeaveDay(id) {
 function getOps() {
   return [...document.querySelectorAll('#operations input[type="checkbox"]:checked')].map(el => el.value);
 }
+function getDoorChecks(id) {
+  return [...document.querySelectorAll(`#${id} input[type="checkbox"]:checked`)].map(el => el.value);
+}
+function setDoorChecks(id, values) {
+  const selected = Array.isArray(values) ? values : [];
+  document.querySelectorAll(`#${id} input[type="checkbox"]`).forEach(el => { el.checked = selected.includes(el.value); });
+}
+function setJobType(type) {
+  const isDoor = type === "door";
+  $("jobTypeFrameBtn").setAttribute("aria-pressed", String(!isDoor));
+  $("jobTypeDoorBtn").setAttribute("aria-pressed", String(isDoor));
+  $("frameOperationsPanel").hidden = isDoor;
+  $("doorOperationsPanel").hidden = !isDoor;
+  $("jobTypeFrameBtn").dataset.active = String(!isDoor);
+  $("jobTypeDoorBtn").dataset.active = String(isDoor);
+}
+function getDoorType() {
+  return document.querySelector('input[name="doorType"]:checked')?.value || "";
+}
+function setDoorType(value) {
+  document.querySelectorAll('input[name="doorType"]').forEach(el => { el.checked = el.value === value; });
+}
 function updateOperationOptionsVisibility() {
   const horizontal = $("horizontalTraverseCheck")?.checked;
   const deduction = $("deductionLateralCheck")?.checked;
@@ -442,7 +479,9 @@ function resetForm() {
   editingId = null; setPhoto(null); originalLabelPhoto = null; originalLabelPhotoType = "image/jpeg"; currentOCRText = "";
   $("cameraInput").value = "";
   $("clientName").value = ""; $("orderNo").value = ""; $("frameNo").value = ""; $("notes").value = "";
-  setOps([]); $("horizontalTraverseCount").value = "1"; $("deductionLateralType").value = "Joint bas"; $("saveBtn").textContent = "💾 Enregistrer la fiche";
+  setOps([]); $("horizontalTraverseCount").value = "1"; $("deductionLateralType").value = "Joint bas";
+  setJobType("frame"); setDoorType(""); setDoorChecks("doorOptions", []); setDoorChecks("doorProblems", []);
+  $("saveBtn").textContent = "💾 Enregistrer la fiche";
   setOcrText(""); $("ocrEditor").value = ""; closeOcrEditor();
   status("formStatus", ""); status("scanStatus", "");
 }
@@ -452,7 +491,10 @@ function loadForm(record) {
   $("frameNo").value = record.frameNo || ""; $("notes").value = record.notes || "";
   setOcrText(record.ocrText || "");
   $("ocrEditor").value = ""; closeOcrEditor();
-  setOps(record.operations || [], record); $("cameraInput").value = "";
+  setOps(record.operations || [], record);
+  setJobType(record.jobType === "door" ? "door" : "frame");
+  setDoorType(record.doorType || ""); setDoorChecks("doorOptions", record.doorOptions || []); setDoorChecks("doorProblems", record.doorProblems || []);
+  $("cameraInput").value = "";
   $("saveBtn").textContent = "💾 Mettre à jour la fiche";
   status("formStatus", "Fiche chargée. Les modifications seront enregistrées sur cette fiche.");
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -466,7 +508,9 @@ function renderRecord(record) {
   article.className = "record record-compact";
   const timestamp = record.updatedAt || record.createdAt;
   const date = timestamp ? new Date(timestamp).toLocaleDateString("fr-BE", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "—";
-  const operationLabels = getOperationLabels(record);
+  const operationLabels = record.jobType === "door"
+    ? [record.doorType, ...(record.doorOptions || []), ...(record.doorProblems || [])].filter(Boolean)
+    : getOperationLabels(record);
   const ops = operationLabels.map(op => `<span class="badge">${escapeHTML(op)}</span>`).join(" ");
   const opsText = operationLabels.join(", ") || "—";
   const notes = String(record.notes || "").trim();
@@ -515,6 +559,10 @@ async function refreshRecords() {
         record.orderNo,
         record.frameNo,
         record.ocrText,
+        record.jobType,
+        record.doorType,
+        ...(record.doorOptions || []),
+        ...(record.doorProblems || []),
         ...(record.operations || [])
       ].some(value =>
         String(value || "").toLocaleLowerCase("fr").includes(query)
@@ -1150,6 +1198,7 @@ $("saveBtn").addEventListener("click", async () => {
   const orderNo = $("orderNo").value.trim(), frameNo = $("frameNo").value.trim();
   if (!orderNo) { status("formStatus", "Le numéro de commande est obligatoire.", true); $("orderNo").focus(); isSavingRecord = false; $("saveBtn").disabled = false; return; }
   if (!frameNo) { status("formStatus", "Le numéro du châssis est obligatoire.", true); $("frameNo").focus(); isSavingRecord = false; $("saveBtn").disabled = false; return; }
+  if (!$("doorOperationsPanel").hidden && !getDoorType()) { status("formStatus", "Choisis le type de porte.", true); document.querySelector('input[name="doorType"]')?.focus(); isSavingRecord = false; $("saveBtn").disabled = false; return; }
   const now = Date.now();
   try {
     const displayedRaw = $("ocrResult").textContent.trim();
@@ -1164,7 +1213,11 @@ $("saveBtn").addEventListener("click", async () => {
     const ocrText = isInstruction ? "" : displayedRaw;
     const record = {
       clientName: $("clientName").value.trim(), orderNo, frameNo,
-      operations: getOps(),
+      jobType: $("doorOperationsPanel").hidden ? "frame" : "door",
+      doorType: $("doorOperationsPanel").hidden ? "" : getDoorType(),
+      doorOptions: $("doorOperationsPanel").hidden ? [] : getDoorChecks("doorOptions"),
+      doorProblems: $("doorOperationsPanel").hidden ? [] : getDoorChecks("doorProblems"),
+      operations: $("doorOperationsPanel").hidden ? getOps() : [],
       horizontalTraverses: $("horizontalTraverseCheck").checked ? Number($("horizontalTraverseCount").value || 1) : null,
       deductionLateralType: $("deductionLateralCheck").checked ? $("deductionLateralType").value : null,
       notes: $("notes").value.trim(), ocrText,
@@ -1196,6 +1249,9 @@ $("saveBtn").addEventListener("click", async () => {
 $("horizontalTraverseCheck").addEventListener("change", updateOperationOptionsVisibility);
 $("deductionLateralCheck").addEventListener("change", updateOperationOptionsVisibility);
 updateOperationOptionsVisibility();
+$("jobTypeFrameBtn").addEventListener("click", () => setJobType("frame"));
+$("jobTypeDoorBtn").addEventListener("click", () => setJobType("door"));
+setJobType("frame");
 $("resetBtn").addEventListener("click", () => { if (confirm("Effacer le formulaire et préparer une nouvelle fiche ?")) resetForm(); });
 $("searchBox").addEventListener("input", refreshRecords);
 $("exportBtn").addEventListener("click", async () => {
@@ -1227,6 +1283,10 @@ $("importInput").addEventListener("change", async e => {
       await saveRecord({
         ...(item.cloudId ? { cloudId: String(item.cloudId) } : {}),
         clientName: String(item.clientName || ""), orderNo: String(item.orderNo), frameNo: String(item.frameNo),
+        jobType: item.jobType === "door" ? "door" : "frame",
+        doorType: DOOR_TYPES.includes(item.doorType) ? item.doorType : "",
+        doorOptions: DOOR_OPTIONS.filter(op => (item.doorOptions || []).includes(op)),
+        doorProblems: DOOR_PROBLEMS.filter(op => (item.doorProblems || []).includes(op)),
         operations: [...OPS, "Traverse horizontale", "Déduction fixe latéral"].filter(op => (item.operations || []).includes(op)),
         horizontalTraverses: Number(item.horizontalTraverses || 0) || null,
         deductionLateralType: item.deductionLateralType || null,
@@ -1353,7 +1413,9 @@ async function generateSummary() {
       const timestamp = getRecordDate(record);
       if (!timestamp || timestamp < start || timestamp > end) continue;
       const date = new Date(timestamp).toLocaleDateString('fr-BE');
-      const labels = getOperationLabels(record);
+      const labels = record.jobType === "door"
+        ? [record.doorType, ...(record.doorOptions || []), ...(record.doorProblems || [])].filter(Boolean)
+        : getOperationLabels(record);
       const operations = labels.length ? labels : [''];
       for (const operation of operations) {
         const row = { date, timestamp, clientName: String(record.clientName || ''), orderNo: String(record.orderNo || ''), frameNo: String(record.frameNo || ''), operation: String(operation || ''), notes: String(record.notes || '') };
