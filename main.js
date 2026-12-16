@@ -2348,4 +2348,4 @@ if ($('summaryEnd')) $('summaryEnd').value = today;
     status("formStatus", "Impossible d’ouvrir la base locale : " + e.message, true);
   }
 })();
-})();
+})(); 
