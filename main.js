@@ -296,7 +296,7 @@ async function startCloudServices(user) {
   }
 }
 
-let db = null, ocrInstance = null, currentPhoto = null, currentPhotoType = "image/jpeg", currentOCRText = "";
+let db = null, ocrInstance = null, currentPhoto = null, currentPhotoType = "image/jpeg", currentOCRText = "";\nlet copiedOcrLines = [];
 let isSavingRecord = false;
 let previewUrl = null, liveStream = null, isReading = false, editingId = null, ocrEditOpen = false, photoRotation = 0;
 let cropImage = null, cropRect = null, cropDrag = null, cropScale = 1, originalLabelPhoto = null, originalLabelPhotoType = "image/jpeg";
@@ -465,7 +465,102 @@ function setPhoto(data, type = "image/jpeg") {
 }
 function setOcrText(text) {
   currentOCRText = String(text || "");
-  $("ocrResult").textContent = currentOCRText || OCR_PLACEHOLDER;
+  copiedOcrLines = [];
+  renderCopiedOcrLines();
+  renderOcrLines(currentOCRText);
+}
+function renderOcrLines(text) {
+  const container = $("ocrResult");
+  if (!container) return;
+  container.replaceChildren();
+  const lines = String(text || "").split(/\\r?\\n/);
+  const meaningfulLines = lines.filter(line => line.trim());
+  if (!meaningfulLines.length) {
+    container.textContent = text ? String(text) : OCR_PLACEHOLDER;
+    return;
+  }
+  const list = document.createElement("div");
+  list.className = "ocr-line-list";
+  meaningfulLines.forEach((line, index) => {
+    const row = document.createElement("div");
+    row.className = "ocr-line";
+    const value = document.createElement("div");
+    value.className = "ocr-line-text";
+    value.textContent = line;
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "ocr-line-copy";
+    copy.textContent = "📋";
+    copy.title = "Copier cette ligne";
+    copy.setAttribute("aria-label", "Copier la ligne " + (index + 1));
+    copy.addEventListener("click", async () => {
+      const copied = await copyOcrValue(line);
+      if (!copied) {
+        status("scanStatus", "Impossible de copier cette ligne sur cet appareil.", true);
+        return;
+      }
+      copiedOcrLines.push(line);
+      renderCopiedOcrLines();
+      status("scanStatus", "Ligne copiée et ajoutée à la liste en bas.");
+    });
+    row.append(value, copy);
+    list.appendChild(row);
+  });
+  container.appendChild(list);
+}
+async function copyOcrValue(value) {
+  const text = String(value ?? "");
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  const helper = document.createElement("textarea");
+  helper.value = text;
+  helper.setAttribute("readonly", "");
+  helper.style.position = "fixed";
+  helper.style.opacity = "0";
+  helper.style.pointerEvents = "none";
+  document.body.appendChild(helper);
+  helper.select();
+  helper.setSelectionRange(0, helper.value.length);
+  let success = false;
+  try { success = document.execCommand("copy"); } catch {}
+  helper.remove();
+  return success;
+}
+function renderCopiedOcrLines() {
+  const list = $("ocrCopiedList");
+  const empty = $("ocrCopiedEmpty");
+  const count = $("ocrCopiedCount");
+  const copyAll = $("copyCollectedOcrBtn");
+  const clear = $("clearCollectedOcrBtn");
+  if (!list || !empty || !count || !copyAll || !clear) return;
+  list.replaceChildren();
+  count.textContent = String(copiedOcrLines.length);
+  empty.hidden = copiedOcrLines.length > 0;
+  copyAll.disabled = copiedOcrLines.length === 0;
+  clear.disabled = copiedOcrLines.length === 0;
+  copiedOcrLines.forEach((line, index) => {
+    const row = document.createElement("div");
+    row.className = "ocr-copied-item";
+    const value = document.createElement("span");
+    value.textContent = line;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "neutral";
+    remove.textContent = "✕";
+    remove.title = "Retirer cette ligne de la liste";
+    remove.setAttribute("aria-label", "Retirer la ligne copiée " + (index + 1));
+    remove.addEventListener("click", () => {
+      copiedOcrLines.splice(index, 1);
+      renderCopiedOcrLines();
+    });
+    row.append(value, remove);
+    list.appendChild(row);
+  });
 }
 function closeOcrEditor() {
   ocrEditOpen = false;
@@ -999,7 +1094,7 @@ function applyCrop() {
 }
 function beginOcrEdit() {
   if (isReading) return;
-  const visibleText = $("ocrResult").textContent.trim();
+  const visibleText = String(currentOCRText || "").trim();
   $("ocrEditor").value = visibleText === OCR_PLACEHOLDER ? "" : visibleText;
   ocrEditOpen = true;
   $("ocrResult").style.display = "none"; $("ocrEditor").style.display = "block";
@@ -1143,17 +1238,20 @@ if ($("zoomInBtn")) $("zoomInBtn").addEventListener("click", () => adjustCropZoo
 if ($("zoomOutBtn")) $("zoomOutBtn").addEventListener("click", () => adjustCropZoom(1.12));
 $("readLabelBtn").addEventListener("click", runOCR);
 $("copyOcrBtn").addEventListener("click", async () => {
-  const text = (ocrEditOpen ? $("ocrEditor").value : $("ocrResult").textContent).trim();
+  const text = (ocrEditOpen ? $("ocrEditor").value : currentOCRText).trim();
   if (!text || text === OCR_PLACEHOLDER) { status("scanStatus", "Aucun texte à copier.", true); return; }
-  try {
-    await navigator.clipboard.writeText(text);
-    status("scanStatus", "Texte brut copié. Tu peux le coller où tu veux.");
-  } catch {
-    const range = document.createRange();
-    range.selectNodeContents(ocrEditOpen ? $("ocrEditor") : $("ocrResult"));
-    const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
-    status("scanStatus", "Sélection du texte effectuée. Appuie longuement puis choisis Copier.");
-  }
+  const copied = await copyOcrValue(text);
+  status("scanStatus", copied ? "Texte brut copié. Tu peux le coller où tu veux." : "Impossible de copier le texte brut.", !copied);
+});
+if ($("copyCollectedOcrBtn")) $("copyCollectedOcrBtn").addEventListener("click", async () => {
+  if (!copiedOcrLines.length) return;
+  const copied = await copyOcrValue(copiedOcrLines.join("\\n"));
+  status("scanStatus", copied ? "Toutes les lignes de la liste ont été copiées." : "Impossible de copier la liste.", !copied);
+});
+if ($("clearCollectedOcrBtn")) $("clearCollectedOcrBtn").addEventListener("click", () => {
+  copiedOcrLines = [];
+  renderCopiedOcrLines();
+  status("scanStatus", "La liste des lignes copiées a été vidée.");
 });
 $("barcodeBtn").addEventListener("click", async () => {
   if (!currentPhoto) { status("scanStatus", "Choisis d’abord une photo.", true); return; }
@@ -2241,5 +2339,3 @@ if ($('summaryEnd')) $('summaryEnd').value = today;
   } catch (e) {
     status("formStatus", "Impossible d’ouvrir la base locale : " + e.message, true);
   }
-})();
-})();
