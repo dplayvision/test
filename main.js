@@ -474,7 +474,7 @@ function renderOcrLines(text) {
   const container = $("ocrResult");
   if (!container) return;
   container.replaceChildren();
-  const lines = String(text || "").split(/\\r?\\n/);
+  const lines = String(text || "").split(/\r?\n/);
   const meaningfulLines = lines.filter(line => line.trim());
   if (!meaningfulLines.length) {
     container.textContent = text ? String(text) : OCR_PLACEHOLDER;
@@ -1246,7 +1246,7 @@ $("copyOcrBtn").addEventListener("click", async () => {
 });
 if ($("copyCollectedOcrBtn")) $("copyCollectedOcrBtn").addEventListener("click", async () => {
   if (!copiedOcrLines.length) return;
-  const copied = await copyOcrValue(copiedOcrLines.join("\\n"));
+  const copied = await copyOcrValue(copiedOcrLines.join("\n"));
   status("scanStatus", copied ? "Toutes les lignes de la liste ont été copiées." : "Impossible de copier la liste.", !copied);
 });
 if ($("clearCollectedOcrBtn")) $("clearCollectedOcrBtn").addEventListener("click", () => {
