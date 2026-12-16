@@ -473,26 +473,31 @@ function renderOcrLines(text) {
   const container = $("ocrResult");
   if (!container) return;
   container.replaceChildren();
-  const lines = String(text || "").split(/\\r?\\n/);
-  const meaningfulLines = lines.filter(line => line.trim());
-  if (!meaningfulLines.length) {
+
+  const lines = String(text || "").split(/\r?\n/).filter(line => line.trim());
+  if (!lines.length) {
     container.textContent = text ? String(text) : OCR_PLACEHOLDER;
     return;
   }
+
   const list = document.createElement("div");
   list.className = "ocr-line-list";
-  meaningfulLines.forEach((line, index) => {
+
+  lines.forEach((line, index) => {
     const row = document.createElement("div");
     row.className = "ocr-line";
+
     const value = document.createElement("div");
     value.className = "ocr-line-text";
     value.textContent = line;
+
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "ocr-line-copy";
     copy.textContent = "📋";
     copy.title = "Copier cette ligne";
     copy.setAttribute("aria-label", "Copier la ligne " + (index + 1));
+
     copy.addEventListener("click", async () => {
       const copied = await copyOcrValue(line);
       if (!copied) {
@@ -501,11 +506,14 @@ function renderOcrLines(text) {
       }
       copiedOcrLines.push(line);
       renderCopiedOcrLines();
+      copy.textContent = "✓";
       status("scanStatus", "Ligne copiée et ajoutée à la liste en bas.");
     });
+
     row.append(value, copy);
     list.appendChild(row);
   });
+
   container.appendChild(list);
 }
 async function copyOcrValue(value) {
@@ -1245,7 +1253,7 @@ $("copyOcrBtn").addEventListener("click", async () => {
 });
 if ($("copyCollectedOcrBtn")) $("copyCollectedOcrBtn").addEventListener("click", async () => {
   if (!copiedOcrLines.length) return;
-  const copied = await copyOcrValue(copiedOcrLines.join("\\n"));
+  const copied = await copyOcrValue(copiedOcrLines.join("\n"));
   status("scanStatus", copied ? "Toutes les lignes de la liste ont été copiées." : "Impossible de copier la liste.", !copied);
 });
 if ($("clearCollectedOcrBtn")) $("clearCollectedOcrBtn").addEventListener("click", () => {
@@ -2339,3 +2347,5 @@ if ($('summaryEnd')) $('summaryEnd').value = today;
   } catch (e) {
     status("formStatus", "Impossible d’ouvrir la base locale : " + e.message, true);
   }
+})();
+})();
